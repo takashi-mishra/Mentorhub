@@ -33,14 +33,17 @@ const MentorLoginForm = () => {
       if (res.data.token) {
         localStorage.setItem("mentorToken", res.data.token);
         localStorage.setItem("mentorEmail", data.email);
-        localStorage.setItem("mentorId",res.data.mentorId); // Mentor ID bhi store kar rahe hain
+        localStorage.setItem("mentorId", res.data.mentorId); // Mentor ID bhi store kar rahe hain
+        // store name if returned to help with presence
+        const name = res.data.mentorName || res.data.name || res.data.mentor?.name;
+        if (name) localStorage.setItem("mentorName", name);
       }
 
       toast.success("Mentor login successful");
       console.log("Login response:", res.data);
 
       // Navigate to mentor dashboard
-      navigate("/mentor-dashboard");
+      navigate("/dashboard");
     } catch (error) {
       console.error("Login error:", error);
       const errorMessage =

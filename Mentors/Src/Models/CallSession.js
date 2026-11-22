@@ -31,6 +31,13 @@ const callSessionSchema = new mongoose.Schema(
       unique: true,
     },
 
+    callId: {
+      type: String,
+      required: true,
+      unique: true,
+      index: true,
+    },
+
     callStatus: {
       type: String,
       enum: ["initiated", "accepted", "rejected", "ended"],

@@ -1,4 +1,5 @@
 import React, { createContext, useEffect, useState } from "react";
+import socket from "../Socket/socket"; // reuse socket instance for presence
 
 const MentorAuthContext = createContext();
 
@@ -8,6 +9,14 @@ export const MentorAuthProvider = ({ children }) => {
   const [mentor, setMentor] = useState(null);
   const [loading, setLoading] = useState(Boolean(mentorToken));
   const [error, setError] = useState(null);
+
+  // ensure socket is connected for presence
+  useEffect(() => {
+    if (!socket.connected) {
+      socket.connect();
+    }
+  }, []);
+
 
   const mentorLogout = () => {
     localStorage.removeItem("mentorToken");
@@ -38,6 +47,11 @@ export const MentorAuthProvider = ({ children }) => {
       // Mentor data structure handle kar rahe hain
       const mentorPayload = data?.mentor || data?.data || data;
       setMentor(mentorPayload);
+      // emit presence once mentor data is fetched
+      if (mentorPayload && mentorPayload._id) {
+        socket.emit("mentor_join", { userId: mentorPayload._id, role: "mentor", mentorName: mentorPayload.name });
+        console.log("Mentor presence emitted from context", mentorPayload._id);
+      }
     } catch (err) {
       console.error("Mentor Auth fetch error:", err);
       setError(err);

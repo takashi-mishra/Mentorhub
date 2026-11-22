@@ -270,7 +270,7 @@ const MentorProfile = () => {
         >
           <motion.button
             className="btn btn-primary"
-            onClick={() => navigate("/mentor-dashboard")}
+            onClick={() => navigate("/dashboard")}
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
           >

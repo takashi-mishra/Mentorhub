@@ -1,54 +1,131 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
-import { motion, AnimatePresence } from 'framer-motion';
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import styles from './Dashboard.module.css'; 
 import { Video, Phone, Users, DollarSign, MessageSquare, Bell } from 'lucide-react';
-import { io } from "socket.io-client"; // Socket import
+// eslint-disable-next-line no-unused-vars
+import { motion, AnimatePresence } from 'framer-motion';
+// Use shared socket configuration for consistency
+import socket from "../Socket/socket"; // reused configured socket instance
+import Chat from "./Chat"; // embed chat in dashboard
+import IncomingCallPopup from '../Components/IncomingCallPopup/IncomingCallPopup';
 
-// Socket connection initialization
-const socket = io("http://localhost:5000");
+// NOTE: The shared socket will be connected manually when needed and automatically
+// handles reconnection, transports, etc. We can emit events from any component.
+
+// ensure socket is connected when dashboard mounts
+if (!socket.connected) {
+  socket.connect();
+}
 
 const MentorDashboard = () => {
   const navigate = useNavigate();
   const [incomingCall, setIncomingCall] = useState(null);
+  const [chatActive, setChatActive] = useState(false);
+  const [chatParams, setChatParams] = useState({});
 
   useEffect(() => {
     // LocalStorage se mentorId uthao (Ensure karo login ke waqt ye save ho rahi ho)
     const mentorId = localStorage.getItem("mentorId"); 
+    const mentorName = localStorage.getItem("mentorName");
+    
+    console.log("👀 Dashboard mounting, retrieved mentorId: ", mentorId, " socket.connected=", socket.connected);
 
     if (mentorId) {
-      // 1. Mentor ko uske personal room mein join karwao
-      socket.emit("join_room", mentorId);
-      console.log("Joined socket room as mentor:", mentorId);
+      // Ensure socket is connected before emitting
+      const connectAndRegister = () => {
+        // 1. Emit presence as mentor so users see us online
+        console.log("🔔 Emitting mentor_join with mentorId:", mentorId);
+        socket.emit("mentor_join", {
+          userId: mentorId,
+          role: "mentor",
+          mentorName: mentorName || "Mentor",
+        });
+        console.log("✅ mentor_join emitted successfully");
+      };
 
-      // 2. Real-time Incoming Call Listener
-      socket.on("incoming_call", (data) => {
-        console.log("Socket signal received:", data);
+      // If socket is already connected, emit immediately
+      if (socket.connected) {
+        connectAndRegister();
+      } else {
+        // Otherwise wait for connection
+        const onConnect = () => {
+          console.log("🔌 Socket connected, now registering mentor");
+          connectAndRegister();
+          socket.off('connect', onConnect);
+        };
+        socket.on('connect', onConnect);
+      }
+
+      // 2. Real-time Incoming Call Listener (WebRTC)
+      socket.on("incoming-call", (data, ack) => {
+        console.log("🔔 Socket signal received (incoming-call):", data);
         setIncomingCall(data);
-        toast.info(`Incoming ${data.callType} call from ${data.userName}!`, {
-            position: "top-right",
-            autoClose: false, // Jab tak accept na kare alert rahe
+        toast.info(`Incoming ${data.callType} call from ${data.callerName}!`, {
+          position: "top-right",
+          autoClose: false, // persist until action
+        });
+
+        // Send acknowledgement back to server to confirm delivery
+        if (typeof ack === 'function') {
+          ack({ received: true, timestamp: Date.now() });
+        }
+      });
+
+      // 3. Chat request listener (user clicked chat)
+      socket.on("chat_request", (data) => {
+        console.log("🔔 chat_request received", data);
+        setChatActive(true);
+        setChatParams({
+          userId: data.userId,
+          userName: data.userName,
+          mentorId,
+          mentorName: mentorName || "Mentor",
+          role: "mentor",
         });
       });
+    } else {
+      console.error("❌ No mentorId found in localStorage");
     }
 
     return () => {
-      socket.off("incoming_call");
+      socket.off("incoming-call");
+      socket.off("chat_request");
     };
   }, []);
 
   const handleAccept = () => {
-    // 3. Mentor ko chat page par bhejo same roomId ke saath
-    navigate("/chat", {
-      state: { callData: incomingCall, role: "mentor" }
+    // send acceptance notification to caller
+    socket.emit("call-accepted", {
+      to: incomingCall.callerId,
+      callId: incomingCall.callId,
     });
+
+    // navigate mentor to call page with callId passed
+    navigate("/call", {
+      state: {
+        callType: incomingCall.callType,
+        remoteUserId: incomingCall.callerId,
+        remoteUserName: incomingCall.callerName,
+        role: "mentor",
+        callId: incomingCall.callId,  // Pass the existing callId from backend
+      },
+    });
+
     setIncomingCall(null);
+    toast.dismiss();
   };
 
   const handleDecline = () => {
+    // notify caller about rejection so they can stop waiting
+    if (incomingCall?.callerId && incomingCall?.callId) {
+      socket.emit("call-rejected", {
+        to: incomingCall.callerId,
+        callId: incomingCall.callId,
+        reason: "Mentor declined the call",
+      });
+    }
     setIncomingCall(null);
     toast.dismiss();
   };
@@ -60,42 +137,12 @@ const MentorDashboard = () => {
       {/* --- Real-time Incoming Call Popup --- */}
       <AnimatePresence>
         {incomingCall && (
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.8, y: 50 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 50 }}
-            className={styles.callModal}
-            style={{
-                position: 'fixed', bottom: '30px', right: '30px', zIndex: 9999,
-                background: 'white', padding: '25px', borderRadius: '16px',
-                boxShadow: '0 20px 40px rgba(0,0,0,0.2)', border: '2px solid #6366f1',
-                minWidth: '300px'
-            }}
-          >
-            <div style={{ display: 'flex', gap: '15px', alignItems: 'center', marginBottom: '20px' }}>
-              <div style={{ background: '#eef2ff', padding: '12px', borderRadius: '50%', animation: 'pulse 2s infinite' }}>
-                {incomingCall.callType === 'video' ? <Video color="#6366f1" /> : <Phone color="#6366f1" />}
-              </div>
-              <div>
-                <h4 style={{ margin: 0, fontSize: '1.2rem', color: '#1a202c' }}>{incomingCall.userName}</h4>
-                <p style={{ margin: 0, fontSize: '0.9rem', color: '#718096' }}>Wants to {incomingCall.callType} call...</p>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <button 
-                onClick={handleAccept} 
-                style={{ flex: 1, background: '#10b981', color: 'white', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: '600', cursor: 'pointer' }}
-              >
-                Accept
-              </button>
-              <button 
-                onClick={handleDecline} 
-                style={{ flex: 1, background: '#ef4444', color: 'white', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: '600', cursor: 'pointer' }}
-              >
-                Decline
-              </button>
-            </div>
-          </motion.div>
+          <IncomingCallPopup
+            callerName={incomingCall.callerName}
+            callType={incomingCall.callType}
+            onAccept={handleAccept}
+            onReject={handleDecline}
+          />
         )}
       </AnimatePresence>
 
@@ -119,6 +166,20 @@ const MentorDashboard = () => {
       <div className={styles.mainGrid}>
         {/* Baaki ka aapka UI yahan as it is rahega */}
       </div>
+
+      {/* Embedded Chat panel for mentor */}
+      {chatActive && (
+        <div className={styles.embeddedChatContainer}>
+          <Chat
+            userId={chatParams.userId}
+            mentorId={chatParams.mentorId}
+            userName={chatParams.userName}
+            mentorName={chatParams.mentorName}
+            role={chatParams.role}
+            onClose={() => setChatActive(false)}
+          />
+        </div>
+      )}
     </div>
   );
 };

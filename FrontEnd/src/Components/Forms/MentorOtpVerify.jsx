@@ -40,7 +40,7 @@ const MentorOtpVerify = () => {
           localStorage.setItem("mentorEmail", email);
         }
         toast.success("OTP verified successfully! You can now login.");
-        navigate("/mentorloginform");
+        navigate("/dashboard");
       }
     } catch (error) {
       console.error(error);

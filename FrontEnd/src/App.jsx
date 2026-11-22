@@ -4,6 +4,7 @@ import "./App.css";
 import { Routes, Route } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import usePresence from "./hooks/usePresence";
 
 import Navbar from "./Components/Navbar/Navbar";
 import PrivateRoute from "./Components/PrivateRoute/PrivateRoute";
@@ -11,6 +12,7 @@ import Dashboard from "./Pages/Dashboard";
 import Profile from "./Pages/Profile";
 import MentorProfile from "./Pages/MentorProfile";
 import Chat from './Pages/Chat.jsx';
+import CallPage from './Pages/CallPage.jsx';
 import ChatPage from "./Pages/ChatPage.jsx";
 import MentorChat from './Pages/MentorChat.jsx';
 import MentorDetails from "./Components/Mentor list/MentorDetails";
@@ -28,6 +30,9 @@ import SharedPrivateRoute from "./Components/PrivateRoute/SharedPrivateRoute.jsx
 
 
 function App() {
+  // Register user/mentor presence on app load
+  usePresence();
+
   return (
     <>
       <Navbar />
@@ -49,6 +54,7 @@ function App() {
           <Route path="/chat" element={<Chat />} />
           <Route path="/mentor-chat" element={<MentorChat/>} />
           <Route path="/chat-window" element={<ChatPage />} />
+          <Route path="/call" element={<CallPage />} />
 
         </Route>
 

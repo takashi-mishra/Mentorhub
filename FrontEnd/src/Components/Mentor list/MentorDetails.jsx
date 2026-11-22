@@ -6,27 +6,15 @@ import axios from "axios";
 
 import ReviewSection from "./ReviewSection";
 
-import { motion } from "framer-motion";
 
 import { Video, Phone, MessageCircle, MapPin, Briefcase, GraduationCap } from "lucide-react";
-
-import { io } from "socket.io-client"; // 1. Socket.io Import
-
+// eslint-disable-next-line no-unused-vars
+import { motion } from "framer-motion";
+// Use shared socket instance for consistency across all components
+import socket from "../../Socket/socket";
 
 
 import styles from "./MentorDetails.module.css";
-
-
-
-// 2. Socket connect (With CORS fix settings)
-
-const socket = io("http://localhost:5000", {
-
-  withCredentials: true,
-
-  transports: ["websocket", "polling"]
-
-});
 
 
 
@@ -76,40 +64,91 @@ const MentorDetails = () => {
 
   }, [id]);
 
+  // handle any server-side call errors (mentor offline etc.)
+  useEffect(() => {
+    const onCallError = (errData) => {
+      console.error('⚠️ Server returned call-error', errData);
+      if (errData?.message) {
+        alert(`Call Failed: ${errData.message}`);
+        console.error(`Call failed: ${errData.message}`);
+      }
+    };
+
+    socket.on('call-error', onCallError);
+    return () => {
+      socket.off('call-error', onCallError);
+    };
+  }, []);
 
 
- const initiateCall = async (callType) => {
-  try {
-    const token = localStorage.getItem("token");
-    const res = await axios.post(
-      `http://localhost:3000/users/userRegister/sendCallData/${id}`,
-      { callType, userId: "697dfb365fd04175c4df6faa", userName: "Yogesh Mishra" },
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
 
-    const serverInfo = res.data.data?.data || res.data.data;
+ const initiateCall = (callType) => {
+  const userId = localStorage.getItem("userId");
+  const userName = localStorage.getItem("userName");
 
-    if (res.data.success && serverInfo.roomId) {
-      const formattedCallData = {
-        roomId: serverInfo.roomId,
-        userId: serverInfo.userId,
-        userName: serverInfo.userName,
-        callType: serverInfo.callType, // "video", "voice", ya "chat"
-        mentorName: mentor?.name || "Mentor",
-        mentorId: id 
-      };
+  console.log(`\n📞 INITIATING ${callType.toUpperCase()} CALL`);
+  console.log(`   From User: ${userId} (${userName})`);
+  console.log(`   To Mentor: ${id} (${mentor?.name})`);
 
-      // Real-time notification for mentor
-      socket.emit("send_call_notification", formattedCallData);
-
-      // Sabko /chat par bhejo, Chat.jsx callType ke hisab se UI change kar dega
-      navigate("/chat", {
-        state: { callData: formattedCallData, role: "user" }
-      });
-    }
-  } catch (err) {
-    console.error("Call initiation error:", err);
+  if (!userId || !userName) {
+    console.error("❌ User not logged in");
+    alert("Please login first");
+    return;
   }
+
+  // ensure socket connection before emitting
+  if (!socket.connected) {
+    console.log("   Socket not connected, attempting to connect...");
+    socket.connect();
+  }
+
+  console.log(`   Socket connected: ${socket.connected}`);
+  
+  if (callType === "chat") {
+    navigate("/chat", {
+      state: {
+        userId,
+        mentorId: id,
+        userName,
+        mentorName: mentor?.name || "Mentor",
+        chatData: {
+          mentorImage: mentor?.profileThumbnail,
+          mentorDomain: mentor?.domain,
+        },
+      },
+    });
+    return;
+  }
+
+  // Generate a unique callId for WebRTC signaling
+  const callId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+  // Emit a WebRTC call request to the mentor
+  console.log(`   Generated callId: ${callId}`);
+  console.log(`\n📨 Emitting 'call-user' event to backend`);
+  
+  socket.emit("call-user", {
+    from: userId,
+    to: id,
+    fromName: userName,
+    callType,
+    callId,  // Include callId in the request
+  });
+
+  console.log(`   ✅ 'call-user' emitted successfully`);
+  console.log(`   Navigating to call page...\n`);
+
+  // Navigate to call page with the same callId
+  navigate("/call", {
+    state: {
+      callType,
+      remoteUserId: id,
+      remoteUserName: mentor?.name || "Mentor",
+      role: "user",
+      callId,
+      isInitiator: true,
+    },
+  });
 };
 
 
@@ -223,7 +262,7 @@ const MentorDetails = () => {
 
               {mentor?.skills?.map((skill, index) => {
 
-                const cleanSkill = String(skill).replace(/[\[\]"']/g, "");
+                const cleanSkill = String(skill).replace(/\[\]"'/g, "");
 
                 return <span key={index} className={styles.skillPill}>{cleanSkill}</span>
 

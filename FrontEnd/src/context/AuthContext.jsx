@@ -1,4 +1,5 @@
 import React, { createContext, useEffect, useState } from "react";
+import socket from "../Socket/socket";
 
 const AuthContext = createContext();
 
@@ -10,6 +11,8 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("userId");
+    localStorage.removeItem("userName");
     setToken(null);
     setUser(null);
     setError(null);
@@ -49,11 +52,50 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (newToken) => {
     if (!newToken) return;
-    // storingd token and userId to localStorage
+    // Store token to localStorage
     localStorage.setItem("token", newToken);
     setToken(newToken);
     await fetchProfile(newToken);
   };
+
+  // Update localStorage when user data is set
+  useEffect(() => {
+    if (user) {
+      // Store user ID (handle different possible field names)
+      const userId = user._id || user.id || user.userId;
+      const userName = user.name || user.username || user.email?.split('@')[0];
+      
+      if (userId) localStorage.setItem("userId", userId);
+      if (userName) localStorage.setItem("userName", userName);
+
+      // ✅ REGISTER USER ON SOCKET FOR WEBRTC SIGNALING
+      if (userId && !socket.connected) {
+        socket.connect();
+      }
+
+      if (socket.connected) {
+        console.log(`📡 Registering user on socket: ${userId}`);
+        socket.emit("user_join", {
+          userId: userId,
+          role: "user",
+          userName: userName,
+        });
+        console.log(`✅ User registered for WebRTC signaling`);
+      } else {
+        // Wait for connection, then register
+        const onConnect = () => {
+          console.log(`📡 Socket connected, registering user: ${userId}`);
+          socket.emit("user_join", {
+            userId: userId,
+            role: "user",
+            userName: userName,
+          });
+          socket.off('connect', onConnect);
+        };
+        socket.on('connect', onConnect);
+      }
+    }
+  }, [user]);
 
   // On mount, if token exists, fetch profile
   useEffect(() => {

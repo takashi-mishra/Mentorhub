@@ -5,6 +5,19 @@
   font-family: 'Poppins', sans-serif;
 }
 
+/* Global embedded chat panel styling */
+.embeddedChatContainer {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  width: 360px;
+  max-height: 90vh;
+  box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+  border-radius: 16px;
+  overflow: hidden;
+  z-index: 1000;
+}
+
 .header {
   display: flex;
   justify-content: space-between;
@@ -158,4 +171,17 @@
 @media (max-width: 768px) {
   .mainGrid { grid-template-columns: 1fr; }
   .container { padding-top: 90px; }
+
+  /* Embedded chat panel styling */
+  .embeddedChatContainer {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    width: 360px;
+    max-height: 90vh;
+    box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+    border-radius: 16px;
+    overflow: hidden;
+    z-index: 1000;
+  }
 }

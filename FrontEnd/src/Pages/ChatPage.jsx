@@ -1,35 +1,33 @@
-import React, { useEffect } from "react";
+import React from "react";
 import { useLocation } from "react-router-dom";
-import { ZIMKitManager, Common } from '@zegocloud/zimkit-react';
-import '@zegocloud/zimkit-react/index.css';
+import Chat from "./Chat";
 
 const ChatPage = () => {
   const { state } = useLocation();
-  const { callData } = state || {};
+  const { callData, role } = state || {};
 
-  useEffect(() => {
-    const init = async () => {
-      const zimKit = new ZIMKitManager();
-      // AppID and Secret (Inhe badal lena)
-      await zimKit.init(12345678); 
-      await zimKit.connectUser({
-          id: callData.userId,
-          name: callData.userName
-      }, 'YOUR_SERVER_SECRET');
-    };
-    if(callData) init();
-  }, [callData]);
+  // Data may come from MentorDetails navigation or Dashboard
+  const userId = callData?.userId;
+  const mentorId = callData?.mentorId;
+  const userName = callData?.userName;
+  const mentorName = callData?.mentorName;
+  const mentorImage = callData?.mentorImage;
+  const mentorDomain = callData?.mentorDomain;
+
+  if (!userId || !mentorId) {
+    return <div>Invalid chat data</div>;
+  }
 
   return (
-    <div style={{ width: '100vw', height: '100vh', display: 'flex', flexDirection: 'column' }}>
-        <header style={{ padding: '10px', background: '#000', color: '#fff' }}>
-            Chatting with: {callData?.mentorName}
-        </header>
-        <div style={{ flex: 1 }}>
-            {/* Direct 1-on-1 conversation load karega */}
-            <Common conversationID={callData?.mentorId} type={0} />
-        </div>
-    </div>
+    <Chat
+      userId={userId}
+      mentorId={mentorId}
+      userName={userName}
+      mentorName={mentorName}
+      role={role || "user"}
+      mentorImage={mentorImage}
+      mentorDomain={mentorDomain}
+    />
   );
 };
 

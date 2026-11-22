@@ -6,7 +6,7 @@ DatabaseConnection();
 
 const dotenv = require('dotenv');
 dotenv.config();
-const port = process.env.PORT || 8000; // Set the port to listen on
+const port = process.env.PORT || 4000; // Set the port to listen on
 
 const server = http.createServer(app);
 

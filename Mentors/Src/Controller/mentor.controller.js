@@ -3,7 +3,6 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { uploadFile } = require("../Services/imagekit.service");
 const CallSession = require("../Models/CallSession");
-const { generateZegoToken } = require("../Services/zegoToken");
 const { v4: uuidv4 } = require("uuid");
 const {
   generateOTP,
@@ -112,7 +111,7 @@ exports.mentorLogin = async (req, res) => {
   );
    res.cookie('token', token, { httpOnly: true });
 
-  res.json({ message: "Login successful", token,mentorId: mentor._id });
+  res.json({ message: "Login successful", token,mentorId: mentor._id, review: mentor.review });
 };
 
 // Get logged-in mentor profile
@@ -382,64 +381,210 @@ module.exports.addReview = async (req, res) => {
     }
 };
 
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *                       CHAT ENDPOINTS
+ *              Production-Grade Message Management
+ * ═══════════════════════════════════════════════════════════════
+ */
 
-
-
-module.exports.ReciveCallData = async (req, res) => {
+/**
+ * Get conversation history between user and mentor
+ * GET /chat/history/:mentorId
+ */
+exports.getChatHistory = async (req, res) => {
   try {
     const { mentorId } = req.params;
-    // Note: userId aur userName aapke auth middleware se aana chahiye (req.user)
-    // Agar body se bhej rahe ho toh ye sahi hai:
-    const { userId, userName, callType } = req.body;
+    const { limit = 50, skip = 0 } = req.query;
+    const userId = req.user._id; // From auth middleware
 
-    if (!userId || !userName || !callType) {
+    // Fetch messages between user and mentor
+    const messages = await Message.find({
+      $or: [
+        { senderId: userId, receiverId: mentorId },
+        { senderId: mentorId, receiverId: userId },
+      ],
+    })
+      .sort({ createdAt: -1 })
+      .limit(parseInt(limit))
+      .skip(parseInt(skip));
+
+    // Reverse to get chronological order (oldest first)
+    messages.reverse();
+
+    res.status(200).json({
+      success: true,
+      count: messages.length,
+      messages,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch chat history",
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Get all conversations for a mentor
+ * GET /chat/conversations
+ */
+exports.getMentorConversations = async (req, res) => {
+  try {
+    const mentorId = req.user._id;
+
+    // Aggregate to get unique conversations
+    const conversations = await Message.aggregate([
+      {
+        $match: {
+          $or: [{ senderId: mentorId }, { receiverId: mentorId }],
+        },
+      },
+      {
+        $group: {
+          _id: {
+            senderId: "$senderId",
+            receiverId: "$receiverId",
+          },
+          lastMessage: { $last: "$message" },
+          lastMessageTime: { $last: "$createdAt" },
+          messageCount: { $sum: 1 },
+        },
+      },
+      {
+        $sort: { lastMessageTime: -1 },
+      },
+    ]);
+
+    res.status(200).json({
+      success: true,
+      conversationCount: conversations.length,
+      conversations,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch conversations",
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Search messages
+ * GET /chat/search?query=text&mentorId=id
+ */
+exports.searchMessages = async (req, res) => {
+  try {
+    const { query, mentorId } = req.query;
+    const userId = req.user._id;
+
+    if (!query) {
       return res.status(400).json({
         success: false,
-        message: "Missing required fields",
+        message: "Search query is required",
       });
     }
 
-    const mentor = await Mentor.findById(mentorId).select("fullName");
-    if (!mentor) {
+    const messages = await Message.find({
+      $and: [
+        {
+          $or: [
+            { senderId: userId, receiverId: mentorId },
+            { senderId: mentorId, receiverId: userId },
+          ],
+        },
+        {
+          message: { $regex: query, $options: "i" }, // Case-insensitive search
+        },
+      ],
+    }).limit(30);
+
+    res.status(200).json({
+      success: true,
+      count: messages.length,
+      messages,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Search failed",
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Delete a message (soft delete)
+ * PUT /chat/message/:messageId
+ */
+exports.deleteMessage = async (req, res) => {
+  try {
+    const { messageId } = req.params;
+    const userId = req.user._id;
+
+    const message = await Message.findById(messageId);
+
+    if (!message) {
       return res.status(404).json({
         success: false,
-        message: "Mentor not found",
+        message: "Message not found",
       });
     }
 
-    const roomId = `room_${uuidv4()}`;
+    // Only sender can delete their message
+    if (message.senderId.toString() !== userId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only delete your own messages",
+      });
+    }
 
-    const callSession = await CallSession.create({
-      userId,
-      userName,
-      mentorId,
-      callType,
-      roomId,
-      status: "pending",
+    // Soft delete - just mark message as deleted
+    message.message = "[This message was deleted]";
+    message.isDeleted = true;
+    await message.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Message deleted successfully",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to delete message",
+      error: error.message,
+    });
+  }
+};
+
+/**
+ * Clear conversation
+ * DELETE /chat/clear/:mentorId
+ */
+exports.clearConversation = async (req, res) => {
+  try {
+    const { mentorId } = req.params;
+    const userId = req.user._id;
+
+    const result = await Message.deleteMany({
+      $or: [
+        { senderId: userId, receiverId: mentorId },
+        { senderId: mentorId, receiverId: userId },
+      ],
     });
 
-    // Response structure ko frontend ke mutabik set kiya hai
-   // backend controller rewrite
-// backend controller
-return res.status(200).json({
-  success: true,
-  message: "Call data sent!",
-  data: {  // <-- Sirf ek baar data likhein
-    callId: callSession._id,
-    roomId,
-    callType,
-    userId,
-    userName,
-    mentorId,
-    mentorName: mentor.fullName,
-  },
-});
-
+    res.status(200).json({
+      success: true,
+      deletedCount: result.deletedCount,
+      message: "Conversation cleared",
+    });
   } catch (error) {
-    console.error("Receive Call Error:", error);
-    return res.status(500).json({
+    res.status(500).json({
       success: false,
-      message: "Internal server error",
+      message: "Failed to clear conversation",
+      error: error.message,
     });
   }
 };

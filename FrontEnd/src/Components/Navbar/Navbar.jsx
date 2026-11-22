@@ -150,7 +150,7 @@ const Navbar = () => {
         ) : (
           <>
             <li onClick={() => { setOpen(false); navigate('/mentor-profile'); }}>Profile</li>
-            <li onClick={() => { setOpen(false); navigate('/mentor-dashboard'); }}>Dashboard</li>
+            <li onClick={() => { setOpen(false); navigate('/dashboard'); }}>Dashboard</li>
             <li onClick={() => { setOpen(false); handleMentorLogout(); }}>Logout</li>
           </>
         )}

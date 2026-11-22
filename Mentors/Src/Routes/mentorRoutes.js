@@ -4,7 +4,6 @@ const upload = require("../middleware/upload.middleware");
 const {authMentor} = require("../Middleware/AuthMentor");
 const {searchMentors,mentorLogout} = require("../Controller/mentor.controller");
 const {addReview} = require("../Controller/mentor.controller");
-const { ReciveCallData } = require("../Controller/mentor.controller");
 
 const {
   registerMentor,
@@ -13,7 +12,12 @@ const {
   getMentorProfile,
   mentorUpdateProfile,
   deleteMentorAccount,
-  getSpecificMentor
+  getSpecificMentor,
+  getChatHistory,
+  getMentorConversations,
+  searchMessages,
+  deleteMessage,
+  clearConversation,
 } = require("../Controller/mentor.controller");
 const { verifyOtp } = require("../Controller/Otpveriy");
 const { body } = require("express-validator");
@@ -75,9 +79,27 @@ router.get("/mentorLogout", authMentor,mentorLogout);
 // reciving review from user services
 router.post("/addReview/:mentorId",addReview)
 
-// reciving call data from user services for video call using zegocloud
-router.post("/receiveCallData/:mentorId",ReciveCallData)
 
+/**
+ * ═══════════════════════════════════════════════════════════
+ *                   CHAT ROUTES
+ *         Real-Time Messaging & Conversation Management
+ * ═══════════════════════════════════════════════════════════
+ */
 
+// Get chat history between user and mentor
+router.get("/chat/history/:mentorId", authMentor, getChatHistory);
+
+// Get all conversations for mentor
+router.get("/chat/conversations", authMentor, getMentorConversations);
+
+// Search messages in conversation
+router.get("/chat/search", authMentor, searchMessages);
+
+// Delete specific message
+router.put("/chat/message/:messageId", authMentor, deleteMessage);
+
+// Clear entire conversation with user
+router.delete("/chat/clear/:mentorId", authMentor, clearConversation);
 
 module.exports = router;
